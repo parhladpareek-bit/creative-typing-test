@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10243a">
+  <title>Creative Online Typing Test</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">C</div>
+    <div><strong>CREATIVE TYPING TEST</strong><small>Creative Institute of Computer Education, Nohar</small></div>
+    <div class="top-actions"><span id="connection-status" class="status-pill">Demo mode</span><button id="logout-btn" class="btn btn-ghost hidden">Logout</button></div>
+  </header>
+
+  <main class="container">
+    <section id="setup-warning" class="notice notice-warn hidden">
+      <strong>Database setup required.</strong>
+      <span>Add your Supabase Project URL and anon key in <code>config.js</code>, then run <code>schema.sql</code> in Supabase SQL Editor. See README.</span>
+    </section>
+
+    <section id="auth-view" class="auth-grid">
+      <div class="hero">
+        <p class="eyebrow">PRACTICE • IMPROVE • COMPETE</p>
+        <h1>अपनी Typing Speed बढ़ाएं।<br><span>अपनी Rank बनाएं।</span></h1>
+        <p>रोज नया Hindi और English typing test दें और अपनी performance देखें।</p>
+        <div class="feature-row"><span>✓ Daily Tests</span><span>✓ Speed & Accuracy</span><span>✓ Leaderboard</span></div>
+      </div>
+      <div class="panel auth-panel">
+        <div class="tabs"><button class="tab active" data-auth-tab="login">Login</button><button class="tab" data-auth-tab="signup">Student Registration</button></div>
+        <form id="login-form">
+          <label>Email<input id="login-email" type="email" required placeholder="student@example.com"></label>
+          <label>Password<input id="login-password" type="password" required placeholder="Your password"></label>
+          <button class="btn btn-primary full" type="submit">Login</button>
+        </form>
+        <form id="signup-form" class="hidden">
+          <label>Student Name<input id="signup-name" required maxlength="80" placeholder="अपना पूरा नाम"></label>
+          <label>Email<input id="signup-email" type="email" required placeholder="student@example.com"></label>
+          <label>Password<input id="signup-password" type="password" minlength="6" required placeholder="कम से कम 6 अक्षर"></label>
+          <button class="btn btn-primary full" type="submit">Create Student Account</button>
+        </form>
+        <p id="auth-message" class="message" aria-live="polite"></p>
+        <p class="muted tiny">यह पोर्टल विद्यार्थियों के अभ्यास और संस्थान की टेस्ट रैंकिंग के लिए है।</p>
+      </div>
+    </section>
+
+    <section id="app-view" class="hidden">
+      <div class="welcome-row"><div><p class="eyebrow">STUDENT & ADMIN PORTAL</p><h1>नमस्ते, <span id="welcome-name">Student</span>!</h1></div><div class="role-chip" id="role-chip">Student</div></div>
+      <nav class="main-tabs">
+        <button class="nav-tab active" data-view="tests">Available Tests</button>
+        <button class="nav-tab" data-view="leaderboard">Leaderboard</button>
+        <button class="nav-tab" data-view="history">My Results</button>
+        <button class="nav-tab hidden" id="admin-tab" data-view="admin">Admin Panel</button>
+      </nav>
+
+      <section id="tests-view" class="view-section">
+        <div class="section-heading"><div><h2>आज के Typing Tests</h2><p class="muted">टेस्ट चुनें और अभ्यास शुरू करें।</p></div><span class="soft-chip">Hindi + English</span></div>
+        <div id="test-list" class="test-grid"><div class="empty-state">Tests लोड हो रहे हैं...</div></div>
+      </section>
+
+      <section id="leaderboard-view" class="view-section hidden">
+        <div class="section-heading"><div><h2>Leaderboard</h2><p class="muted">सभी विद्यार्थियों की बेहतर typing performance.</p></div>
+          <select id="leaderboard-period" aria-label="Ranking period"><option value="all">Overall</option><option value="today">Today</option><option value="week">This Week</option><option value="month">This Month</option></select>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Rank</th><th>Student</th><th>Test</th><th>Net WPM</th><th>Accuracy</th><th>Date</th></tr></thead><tbody id="leaderboard-body"><tr><td colspan="6">Ranking लोड हो रही है...</td></tr></tbody></table></div>
+      </section>
+
+      <section id="history-view" class="view-section hidden">
+        <div class="section-heading"><div><h2>My Results</h2><p class="muted">आपके पिछले टेस्ट और scores.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Date</th><th>Test</th><th>Net WPM</th><th>Accuracy</th><th>Mistakes</th></tr></thead><tbody id="history-body"></tbody></table></div>
+      </section>
+
+      <section id="admin-view" class="view-section hidden">
+        <div class="section-heading"><div><h2>Admin Panel</h2><p class="muted">नया paragraph जोड़ें और विद्यार्थियों के लिए टेस्ट प्रकाशित करें।</p></div></div>
+        <div class="panel admin-form">
+          <form id="paragraph-form">
+            <div class="form-grid">
+              <label>Test Title<input id="paragraph-title" required maxlength="120" placeholder="Daily English Test - 01"></label>
+              <label>Language<select id="paragraph-language"><option value="English">English</option><option value="Hindi">Hindi</option></select></label>
+              <label>Duration<select id="paragraph-duration"><option>1</option><option>5</option><option selected>10</option><option>15</option></select></label>
+            </div>
+            <label>Typing Paragraph<textarea id="paragraph-content" required rows="7" placeholder="यहां अपना paragraph paste करें..."></textarea></label>
+            <label class="check-label"><input id="paragraph-active" type="checkbox" checked> Publish this test immediately</label>
+            <button class="btn btn-primary" type="submit">Save Paragraph</button>
+          </form>
+          <p id="admin-message" class="message"></p>
+        </div>
+        <h3 class="subheading">Manage Published Tests</h3>
+        <div id="admin-test-list" class="admin-test-list"></div>
+        <div class="notice notice-info"><strong>पहली बार Admin कैसे बनें?</strong> README में दिए गए SQL command से अपने registered account का role <code>admin</code> करें।</div>
+      </section>
+    </section>
+  </main>
+
+  <div id="typing-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="typing-title">
+    <div class="modal-card typing-card">
+      <div class="test-topline"><div><p class="eyebrow" id="typing-language">ENGLISH TEST</p><h2 id="typing-title">Typing Test</h2></div><div class="timer-box"><small>TIME LEFT</small><strong id="timer">10:00</strong></div></div>
+      <div class="test-stats"><span>Duration: <b id="test-duration-label">10 min</b></span><span>Backspace allowed</span></div>
+      <div id="prompt-text" class="prompt-text"></div>
+      <label class="typing-label" for="typing-input">यहां टाइप करना शुरू करें</label>
+      <textarea id="typing-input" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Start typing the paragraph here..."></textarea>
+      <div class="live-stats"><div><small>Gross WPM</small><strong id="live-gross">0</strong></div><div><small>Accuracy</small><strong id="live-accuracy">100%</strong></div><div><small>Typed Characters</small><strong id="live-chars">0</strong></div></div>
+      <div class="modal-actions"><button id="cancel-test" class="btn btn-ghost">Cancel</button><button id="submit-test" class="btn btn-primary">Submit Test</button></div>
+      <p id="test-message" class="message"></p>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <footer>© <span id="year"></span> Creative Institute of Computer Education, Nohar</footer>
+</body>
+</html>
