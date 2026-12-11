@@ -49,6 +49,45 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script defer src="app.js"></script>
+
+  <style id="typing-fullscreen-fix">
+    #typing-modal:fullscreen {
+      display: block !important;
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: none !important;
+      max-height: none !important;
+      margin: 0 !important;
+      padding: 18px !important;
+      overflow: auto !important;
+      box-sizing: border-box !important;
+      background: #f5f7fb !important;
+      z-index: 2147483647 !important;
+    }
+    #typing-modal:fullscreen .modal-card,
+    #typing-modal:fullscreen .typing-card {
+      width: min(1200px, 100%) !important;
+      max-width: 1200px !important;
+      min-height: calc(100vh - 36px) !important;
+      margin: 0 auto !important;
+      box-sizing: border-box !important;
+    }
+    #typing-modal:fullscreen #prompt-text {
+      max-height: 30vh !important;
+      overflow: auto !important;
+    }
+    #typing-modal:fullscreen #typing-input {
+      min-height: 28vh !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    #typing-modal:fullscreen #fullscreen-test {
+      display: inline-flex !important;
+    }
+  </style>
+
 </head>
 <body>
   <header class="topbar">
@@ -283,7 +322,7 @@
         <span>Backspace allowed (एक बार दबाने पर एक अक्षर मिटेगा)</span>
         <button id="fullscreen-test" class="btn btn-ghost" type="button">Full Screen</button>
       </div>
-      <p class="muted tiny" id="timer-start-help">टेस्ट खोलने पर Timer नहीं चलेगा। पहला अक्षर टाइप करते ही Timer शुरू होगा।</p>
+      <p class="muted tiny" id="timer-start-help">Start Test दबाने पर Full Screen खुलेगा। पहला अक्षर टाइप करते ही Timer शुरू होगा।</p>
 
       <div id="typing-devlys-notice" class="keyboard-info hidden">
         <strong>Hindi Keyboard: Remington GAIL | DevLys 010</strong>
