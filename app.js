@@ -385,7 +385,7 @@
         <td>${Number(row.accuracy).toFixed(1)}%</td>
         <td>${Number(row.incorrect_chars)}</td>
         <td><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
-      </tr>`).join("") : '<tr><td colspan="6">अभी कोई Result नहीं है।</td></tr>';
+        </tr>`).join("") : '<tr><td colspan="6">अभी कोई Result नहीं है।</td></tr>';
   }
 
   async function loadLeaderboard() {
