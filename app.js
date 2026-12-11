@@ -478,10 +478,10 @@
       <tr>
         <td>${fmtDate(row.created_at)}</td>
         <td>${esc(row.paragraphs?.title || "Typing Test")}</td>
-        <td><b>${Number(row.net_wpm).toFixed(2)}</b></td>
-        <td>${Number(row.accuracy).toFixed(1)}%</td>
-        <td>${Number(row.incorrect_chars)}</td>
-        <td><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
+        <td><b>${Number(row.net_wpm || 0).toFixed(2)}</b></td>
+        <td>${Number(row.accuracy || 0).toFixed(1)}%</td>
+        <td>${Number(row.incorrect_chars || 0)}</td>
+        <td class="marks-cell"><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
       </tr>`).join("") : '<tr><td colspan="6">अभी कोई Result नहीं है।</td></tr>';
   }
 
@@ -520,9 +520,9 @@
         <td class="rank">${index + 1}</td>
         <td>${esc(row.profiles?.full_name || "Student")}</td>
         <td>${esc(row.paragraphs?.title || "Typing Test")}</td>
-        <td><b>${Number(row.net_wpm).toFixed(2)}</b></td>
-        <td>${Number(row.accuracy).toFixed(1)}%</td>
-        <td><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
+        <td><b>${Number(row.net_wpm || 0).toFixed(2)}</b></td>
+        <td>${Number(row.accuracy || 0).toFixed(1)}%</td>
+        <td class="marks-cell"><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
         <td>${fmtDate(row.created_at)}</td>
       </tr>`).join("") : '<tr><td colspan="7">अभी Ranking उपलब्ध नहीं है।</td></tr>';
   }
