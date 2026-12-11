@@ -260,21 +260,51 @@
   // DevLys legacy text is compared character-for-character with the same
   // encoded paragraph. Do not convert it to Unicode before scoring.
   function scoreText(target, typed) {
-    target = String(target || "");
-    typed = String(typed || "");
-    let correct = 0;
+    // Preserve DevLys legacy character codes exactly. Only normalize line endings,
+    // because browsers commonly convert CRLF paragraph breaks to LF in textareas.
+    target = String(target ?? "").replace(/\\r\\n?/g, "\\n");
+    typed = String(typed ?? "").replace(/\\r\\n?/g, "\\n");
 
-    for (let i = 0; i < typed.length; i++) {
+    let correct = 0;
+    const compareLength = Math.min(target.length, typed.length);
+
+    // Strict position-wise comparison: a wrong character is a mistake,
+    // and subsequent characters are compared at their actual typed positions.
+    for (let i = 0; i < compareLength; i++) {
       if (typed[i] === target[i]) correct++;
     }
 
+    // Count wrong typed characters plus characters typed beyond the paragraph.
     const mistakes = Math.max(0, typed.length - correct);
-    const elapsed = Math.max(1, (Date.now() - state.startedAt) / 60000);
-    const gross = (typed.length / 5) / elapsed;
-    const net = (Math.max(0, correct - mistakes) / 5) / elapsed;
-    const accuracy = typed.length ? Math.max(0, correct / typed.length * 100) : 100;
 
-    return { correct, mistakes, gross, net, accuracy, typed: typed.length };
+    // Use actual elapsed time (minimum 1 second), not a minimum of 1 minute.
+    // This prevents short tests from incorrectly showing 0.00 WPM.
+    const elapsedSeconds = Math.max(
+      1,
+      (Date.now() - (state.startedAt || Date.now())) / 1000
+    );
+    const elapsedMinutes = elapsedSeconds / 60;
+
+    const gross = (typed.length / 5) / elapsedMinutes;
+
+    // Net WPM = correct characters / 5 / elapsed minutes.
+    // Do not subtract mistakes from correct characters a second time.
+    const net = (correct / 5) / elapsedMinutes;
+
+    // An empty submission is not 100% accurate; it is 0%.
+    const accuracy = typed.length > 0
+      ? (correct / typed.length) * 100
+      : 0;
+
+    return {
+      correct,
+      mistakes,
+      gross: Number.isFinite(gross) ? gross : 0,
+      net: Number.isFinite(net) ? net : 0,
+      accuracy: Number.isFinite(accuracy) ? accuracy : 0,
+      typed: typed.length,
+      elapsedSeconds
+    };
   }
 
   function updateLiveStats() {
