@@ -31,7 +31,9 @@
     timer: null,
     secondsLeft: 0,
     startedAt: null,
-    submitting: false
+    submitting: false,
+    completedTestIds: new Set(),
+    timerStarted: false
   };
 
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
@@ -145,7 +147,10 @@
 
     if (name === "leaderboard") loadLeaderboard();
     if (name === "history") loadHistory();
-    if (name === "admin") loadAdminTests();
+    if (name === "admin") {
+      loadAdminTests();
+      loadAdminResults();
+    }
   }
 
   async function loadProfile() {
@@ -172,11 +177,25 @@
       return;
     }
 
+    // Fetch the current student's completed test IDs.
+    const { data: attempts, error: attemptError } = await state.client
+      .from("results")
+      .select("paragraph_id")
+      .eq("user_id", state.user.id);
+
+    if (attemptError) {
+      $("test-list").innerHTML = `<div class="empty-state">Attempt status लोड नहीं हुआ: ${esc(attemptError.message)}</div>`;
+      return;
+    }
+
+    state.completedTestIds = new Set((attempts || []).map(r => String(r.paragraph_id)));
+
     $("test-list").innerHTML = data.length ? data.map(p => {
       const hindi = isHindi(p.language);
       const preview = String(p.content || "").slice(0, 125);
+      const attempted = state.completedTestIds.has(String(p.id));
       return `
-        <article class="test-card">
+        <article class="test-card ${attempted ? "test-completed" : ""}">
           <span class="language-tag">${esc(String(p.language || "").toUpperCase())}</span>
           <h3>${esc(p.title)}</h3>
           <p class="${hindi ? "devlys-card-preview" : ""}">${esc(preview)}${p.content.length > 125 ? "…" : ""}</p>
@@ -184,27 +203,47 @@
             <span>${Number(p.duration_minutes)} मिनट</span>
             <span>${String(p.content || "").length} characters</span>
           </div>
-          <button class="btn btn-primary" data-start="${esc(p.id)}" type="button">Start Test</button>
+          ${attempted
+            ? '<button class="btn btn-ghost" type="button" disabled>Test Completed – दोबारा नहीं दे सकते</button>'
+            : `<button class="btn btn-primary" data-start="${esc(p.id)}" type="button">Start Test</button>`}
         </article>`;
     }).join("") : '<div class="empty-state">अभी कोई नया टेस्ट उपलब्ध नहीं है।</div>';
 
     document.querySelectorAll("[data-start]").forEach(button => {
       button.addEventListener("click", () => {
-        startTest(data.find(p => String(p.id) === button.dataset.start));
+        const paragraph = data.find(p => String(p.id) === button.dataset.start);
+        if (paragraph) startTest(paragraph);
       });
     });
 
-    // Font load may finish after cards render; refresh font availability.
     if (document.fonts) document.fonts.load('20px "DevLys010"').catch(() => {});
   }
 
   function startTest(paragraph) {
     if (!paragraph) return;
 
+    if (state.completedTestIds.has(String(paragraph.id))) {
+      toast("आप यह Test पहले दे चुके हैं। एक Test केवल एक बार दिया जा सकता है।");
+      return;
+    }
+
+    // Reveal the modal first, then request fullscreen while still in the
+    // student's Start Test click gesture.
+    const modal = $("typing-modal");
+    if (modal) modal.classList.remove("hidden");
+    if (modal && !document.fullscreenElement && modal.requestFullscreen) {
+      modal.requestFullscreen().catch(() => {
+        toast("Full Screen बटन दबाकर टेस्ट को Full Screen करें।");
+      });
+    }
+
     state.currentTest = paragraph;
     state.secondsLeft = Math.max(1, Number(paragraph.duration_minutes) || 10) * 60;
-    state.startedAt = Date.now();
+    state.startedAt = null;
+    state.timerStarted = false;
     state.submitting = false;
+    clearInterval(state.timer);
+    state.timer = null;
 
     if (exists("typing-title")) $("typing-title").textContent = paragraph.title;
     if (exists("typing-language")) $("typing-language").textContent = String(paragraph.language).toUpperCase() + " TYPING TEST";
@@ -224,7 +263,6 @@
         : "Start typing the paragraph here...";
     }
 
-    // Optional elements added in newer index.html versions.
     if (exists("typing-devlys-notice")) {
       $("typing-devlys-notice").classList.toggle("hidden", !isHindi(paragraph.language));
     }
@@ -232,21 +270,50 @@
       $("hindi-layout-info").classList.toggle("hidden", !isHindi(paragraph.language));
     }
 
-    setMessage("test-message", "");
-    if (exists("submit-test")) $("submit-test").disabled = false;
+    setMessage("test-message", "टेस्ट शुरू करने के लिए टाइप करना शुरू करें। टाइपिंग शुरू होते ही Timer चलेगा।");
+    if (exists("submit-test")) $("submit-test").disabled = true;
+    if (exists("fullscreen-test")) $("fullscreen-test").textContent = "Full Screen";
 
     updateLiveStats();
     updateTimer();
-    if (exists("typing-modal")) $("typing-modal").classList.remove("hidden");
+    if (modal) modal.classList.remove("hidden");
     if (exists("typing-input")) $("typing-input").focus();
+  }
+
+  function beginTimerOnFirstInput() {
+    if (state.timerStarted || !state.currentTest || !exists("typing-input")) return;
+    if (!$("typing-input").value.length) return;
+
+    state.timerStarted = true;
+    state.startedAt = Date.now();
+    if (exists("submit-test")) $("submit-test").disabled = false;
+    setMessage("test-message", "टेस्ट शुरू हो गया है। समय चल रहा है।", true);
 
     clearInterval(state.timer);
     state.timer = window.setInterval(() => {
-      state.secondsLeft -= 1;
+      const elapsed = Math.floor((Date.now() - state.startedAt) / 1000);
+      state.secondsLeft = Math.max(
+        0,
+        Number(state.currentTest.duration_minutes || 10) * 60 - elapsed
+      );
       updateTimer();
       updateLiveStats();
       if (state.secondsLeft <= 0) finishTest(true);
-    }, 1000);
+    }, 250);
+  }
+
+  async function toggleTestFullscreen() {
+    const modal = $("typing-modal");
+    if (!modal) return;
+    try {
+      if (!document.fullscreenElement) {
+        await (modal.requestFullscreen ? modal.requestFullscreen() : Promise.reject(new Error("Fullscreen unsupported")));
+      } else if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      }
+    } catch (error) {
+      toast("इस Browser में Full Screen उपलब्ध नहीं हो पाया।");
+    }
   }
 
   function updateTimer() {
@@ -271,12 +338,14 @@
     }
 
     const mistakes = Math.max(0, typed.length - correct);
-    const elapsedSeconds = Math.max(1, (Date.now() - (state.startedAt || Date.now())) / 1000);
-    const elapsedMinutes = elapsedSeconds / 60;
+    const elapsedSeconds = state.startedAt
+      ? Math.max(1, (Date.now() - state.startedAt) / 1000)
+      : 0;
+    const elapsedMinutes = elapsedSeconds > 0 ? elapsedSeconds / 60 : 0;
 
     // Standard typing-test convention: 5 characters = 1 word.
-    const grossWpm = (typed.length / 5) / elapsedMinutes;
-    const netWpm = (correct / 5) / elapsedMinutes;
+    const grossWpm = elapsedMinutes > 0 ? (typed.length / 5) / elapsedMinutes : 0;
+    const netWpm = elapsedMinutes > 0 ? (correct / 5) / elapsedMinutes : 0;
     const accuracy = typed.length > 0 ? (correct / typed.length) * 100 : 0;
 
     // Agreed institute formula: 50 WPM + 95% accuracy = 25 marks.
@@ -303,6 +372,10 @@
 
   async function finishTest(auto = false) {
     if (!state.currentTest || state.submitting) return;
+    if (!state.timerStarted || !state.startedAt) {
+      setMessage("test-message", "पहले टाइप करना शुरू करें। उसके बाद ही Test Submit होगा।");
+      return;
+    }
     state.submitting = true;
     clearInterval(state.timer);
     state.timer = null;
@@ -337,7 +410,18 @@
 
     if (error) {
       state.submitting = false;
-      setMessage("test-message", "Result save नहीं हुआ: " + error.message);
+      const duplicateAttempt = error.code === "23505";
+      setMessage(
+        "test-message",
+        duplicateAttempt
+          ? "आप यह Test पहले दे चुके हैं। इसे दोबारा नहीं दिया जा सकता।"
+          : "Result save नहीं हुआ: " + error.message
+      );
+      if (duplicateAttempt) {
+        state.completedTestIds.add(String(paragraph.id));
+        if (exists("typing-modal")) $("typing-modal").classList.add("hidden");
+        loadTests();
+      }
       $("typing-input").disabled = false;
       return;
     }
@@ -350,6 +434,7 @@
       "% | Marks: " + result.marks.toFixed(2) + "/25",
       true
     );
+    state.completedTestIds.add(String(paragraph.id));
     toast("आपका Result Save हो गया।");
 
     window.setTimeout(() => {
@@ -373,7 +458,7 @@
       .limit(50);
 
     if (error) {
-      $("history-body").innerHTML = `<tr><td colspan="6">${esc(error.message)}</td></tr>`;
+      $("history-body").innerHTML = `<tr><td colspan="5">${esc(error.message)}</td></tr>`;
       return;
     }
 
@@ -384,8 +469,7 @@
         <td><b>${Number(row.net_wpm).toFixed(2)}</b></td>
         <td>${Number(row.accuracy).toFixed(1)}%</td>
         <td>${Number(row.incorrect_chars)}</td>
-        <td><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
-        </tr>`).join("") : '<tr><td colspan="6">अभी कोई Result नहीं है।</td></tr>';
+      </tr>`).join("") : '<tr><td colspan="5">अभी कोई Result नहीं है।</td></tr>';
   }
 
   async function loadLeaderboard() {
@@ -414,7 +498,7 @@
 
     const { data, error } = await query;
     if (error) {
-      $("leaderboard-body").innerHTML = `<tr><td colspan="7">${esc(error.message)}</td></tr>`;
+      $("leaderboard-body").innerHTML = `<tr><td colspan="6">${esc(error.message)}</td></tr>`;
       return;
     }
 
@@ -425,9 +509,8 @@
         <td>${esc(row.paragraphs?.title || "Typing Test")}</td>
         <td><b>${Number(row.net_wpm).toFixed(2)}</b></td>
         <td>${Number(row.accuracy).toFixed(1)}%</td>
-        <td><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
         <td>${fmtDate(row.created_at)}</td>
-      </tr>`).join("") : '<tr><td colspan="7">अभी Ranking उपलब्ध नहीं है।</td></tr>';
+      </tr>`).join("") : '<tr><td colspan="6">अभी Ranking उपलब्ध नहीं है।</td></tr>';
   }
 
   async function loadAdminTests() {
@@ -449,9 +532,14 @@
           <b>${esc(p.title)}</b>
           <div class="muted tiny">${esc(p.language)} • ${p.duration_minutes} min • ${p.is_active ? "Published" : "Hidden"}</div>
         </div>
-        <button class="btn btn-ghost" data-toggle="${esc(p.id)}" data-active="${p.is_active}" type="button">
-          ${p.is_active ? "Unpublish" : "Publish"}
-        </button>
+        <div class="admin-actions">
+          <button class="btn btn-ghost" data-toggle="${esc(p.id)}" data-active="${p.is_active}" type="button">
+            ${p.is_active ? "Unpublish" : "Publish"}
+          </button>
+          <button class="btn btn-danger" data-delete-test="${esc(p.id)}" data-title="${esc(p.title)}" type="button">
+            Delete Test
+          </button>
+        </div>
       </div>`).join("") : "अभी कोई Paragraph नहीं जोड़ा गया।";
 
     document.querySelectorAll("[data-toggle]").forEach(button => {
@@ -469,8 +557,124 @@
         }
       });
     });
+
+    document.querySelectorAll("[data-delete-test]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const testId = button.dataset.deleteTest;
+        const title = button.dataset.title || "this test";
+        const confirmed = confirm(
+          `क्या आप "${title}" को स्थायी रूप से Delete करना चाहते हैं?\\n\\nइस Test के सभी विद्यार्थियों के Results और Marks भी Delete हो जाएंगे। यह वापस नहीं आएगा।`
+        );
+        if (!confirmed) return;
+
+        button.disabled = true;
+
+        // results.paragraph_id has a foreign key to paragraphs. Delete its
+        // dependent results first, then delete the paragraph itself.
+        const { error: resultsError } = await state.client
+          .from("results")
+          .delete()
+          .eq("paragraph_id", testId);
+
+        if (resultsError) {
+          button.disabled = false;
+          toast("Test results delete नहीं हुए: " + resultsError.message);
+          return;
+        }
+
+        const { error: paragraphError } = await state.client
+          .from("paragraphs")
+          .delete()
+          .eq("id", testId);
+
+        if (paragraphError) {
+          button.disabled = false;
+          toast("Test delete नहीं हुआ: " + paragraphError.message);
+          return;
+        }
+
+        toast("Test और उससे जुड़े Results Delete हो गए।");
+        loadAdminTests();
+        loadAdminResults();
+        loadTests();
+        loadLeaderboard();
+      });
+    });
   }
 
+  async function loadAdminResults() {
+    if (!isAdmin() || !state.client || !exists("admin-results-body")) return;
+
+    const { data, error } = await state.client
+      .from("results")
+      .select("id,user_id,net_wpm,accuracy,marks,incorrect_chars,created_at,profiles(full_name),paragraphs(title)")
+      .order("created_at", { ascending: false })
+      .limit(500);
+
+    if (error) {
+      $("admin-results-body").innerHTML =
+        `<tr><td colspan="7">${esc(error.message)}</td></tr>`;
+      return;
+    }
+
+    $("admin-results-body").innerHTML = data.length ? data.map(r => `
+      <tr>
+        <td>${esc(r.profiles?.full_name || "Student")}</td>
+        <td>${esc(r.paragraphs?.title || "Typing Test")}</td>
+        <td>${Number(r.net_wpm || 0).toFixed(2)}</td>
+        <td>${Number(r.accuracy || 0).toFixed(1)}%</td>
+        <td><b>${Number(r.marks || 0).toFixed(2)} / 25</b></td>
+        <td>${fmtDate(r.created_at)}</td>
+        <td>
+          <button class="btn btn-danger btn-small" data-delete-result="${esc(r.id)}" type="button">Delete Result</button>
+          <button class="btn btn-ghost btn-small" data-delete-student-results="${esc(r.user_id)}" data-student="${esc(r.profiles?.full_name || "Student")}" type="button">Delete Student Marks</button>
+        </td>
+      </tr>`).join("") : '<tr><td colspan="7">अभी कोई Student Result उपलब्ध नहीं है।</td></tr>';
+
+    document.querySelectorAll("[data-delete-result]").forEach(button => {
+      button.addEventListener("click", async () => {
+        if (!confirm("क्या आप यह एक Result और इसके Marks स्थायी रूप से Delete करना चाहते हैं?")) return;
+        button.disabled = true;
+        const { error: deleteError } = await state.client
+          .from("results")
+          .delete()
+          .eq("id", button.dataset.deleteResult);
+
+        if (deleteError) {
+          button.disabled = false;
+          toast("Result delete नहीं हुआ: " + deleteError.message);
+          return;
+        }
+        toast("Result Delete हो गया।");
+        loadAdminResults();
+        loadLeaderboard();
+      });
+    });
+
+    document.querySelectorAll("[data-delete-student-results]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const studentId = button.dataset.deleteStudentResults;
+        const studentName = button.dataset.student || "Student";
+        if (!confirm(`क्या आप ${studentName} के सभी Typing Results और Marks Delete करना चाहते हैं?\\n\\nStudent का Login Account Delete नहीं होगा।`)) return;
+        button.disabled = true;
+
+        const { error: deleteError } = await state.client
+          .from("results")
+          .delete()
+          .eq("user_id", studentId);
+
+        if (deleteError) {
+          button.disabled = false;
+          toast("Student Marks delete नहीं हुए: " + deleteError.message);
+          return;
+        }
+        toast(`${studentName} के सभी Marks Delete हो गए।`);
+        loadAdminResults();
+        loadLeaderboard();
+        if (state.user?.id === studentId) loadHistory();
+      });
+    });
+  }
   async function init() {
     installDevLysFont();
     if (exists("year")) $("year").textContent = new Date().getFullYear();
@@ -577,8 +781,24 @@
     $("leaderboard-period").addEventListener("change", loadLeaderboard);
   }
   if (exists("typing-input")) {
-    $("typing-input").addEventListener("input", updateLiveStats);
+    $("typing-input").addEventListener("input", () => {
+      beginTimerOnFirstInput();
+      updateLiveStats();
+    });
+
+    // Backspace is enabled: one press deletes one character.
+    // Ctrl+Backspace keeps the browser's standard delete-previous-word behavior.
   }
+
+  if (exists("fullscreen-test")) {
+    $("fullscreen-test").addEventListener("click", toggleTestFullscreen);
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    if (exists("fullscreen-test")) {
+      $("fullscreen-test").textContent = document.fullscreenElement ? "Exit Full Screen" : "Full Screen";
+    }
+  });
   if (exists("submit-test")) {
     $("submit-test").addEventListener("click", () => finishTest(false));
   }
@@ -589,6 +809,7 @@
         state.timer = null;
         state.currentTest = null;
         if (exists("typing-modal")) $("typing-modal").classList.add("hidden");
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       }
     });
   }
