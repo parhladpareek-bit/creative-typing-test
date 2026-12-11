@@ -34,6 +34,16 @@
     .keyboard-info strong { display: block; margin-bottom: 4px; }
     .keyboard-info small { display: block; }
     .hidden { display: none !important; }
+  
+    .admin-actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+    .btn-danger { background:#b42318; color:#fff; border:1px solid #b42318; }
+    .btn-small { padding:6px 9px; font-size:12px; }
+    .admin-test-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    @media (max-width:700px) {
+      .admin-test-row { align-items:flex-start; flex-direction:column; }
+      .admin-actions { justify-content:flex-start; }
+    }
+
   </style>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -156,14 +166,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-             <tr>
-  <th>Date</th>
-  <th>Test</th>
-  <th>Net WPM</th>
-  <th>Accuracy</th>
-  <th>Mistakes</th>
-  <th>Marks</th>
-</tr>
+              <tr><th>Rank</th><th>Student</th><th>Test</th><th>Net WPM</th><th>Accuracy</th><th>Marks</th><th>Date</th></tr>
             </thead>
             <tbody id="leaderboard-body">
               <tr><td colspan="6">Ranking लोड हो रही है...</td></tr>
@@ -239,6 +242,21 @@
 
         <h3 class="subheading">Manage Published Tests</h3>
         <div id="admin-test-list" class="admin-test-list"></div>
+
+        <h3 class="subheading">Student Marks / Result Management</h3>
+        <p class="muted tiny">यहां से किसी विद्यार्थी का एक Result या उस विद्यार्थी के सभी Typing Results हटाए जा सकते हैं। इससे विद्यार्थी का Login Account delete नहीं होगा।</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th><th>Test</th><th>Net WPM</th><th>Accuracy</th><th>Marks</th><th>Date</th><th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="admin-results-body">
+              <tr><td colspan="7">Results लोड हो रहे हैं...</td></tr>
+            </tbody>
+          </table>
+        </div>
         <div class="notice notice-info">
           <strong>पहली बार Admin कैसे बनें?</strong>
           README में दिए गए SQL command से अपने registered account का role <code>admin</code> करें।
@@ -262,8 +280,10 @@
 
       <div class="test-stats">
         <span>Duration: <b id="test-duration-label">10 min</b></span>
-        <span>Backspace allowed</span>
+        <span>Backspace allowed (एक बार दबाने पर एक अक्षर मिटेगा)</span>
+        <button id="fullscreen-test" class="btn btn-ghost" type="button">Full Screen</button>
       </div>
+      <p class="muted tiny" id="timer-start-help">टेस्ट खोलने पर Timer नहीं चलेगा। पहला अक्षर टाइप करते ही Timer शुरू होगा।</p>
 
       <div id="typing-devlys-notice" class="keyboard-info hidden">
         <strong>Hindi Keyboard: Remington GAIL | DevLys 010</strong>
