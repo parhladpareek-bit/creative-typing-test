@@ -470,7 +470,7 @@
       .limit(50);
 
     if (error) {
-      $("history-body").innerHTML = `<tr><td colspan="5">${esc(error.message)}</td></tr>`;
+      $("history-body").innerHTML = `<tr><td colspan="6">${esc(error.message)}</td></tr>`;
       return;
     }
 
@@ -481,7 +481,8 @@
         <td><b>${Number(row.net_wpm).toFixed(2)}</b></td>
         <td>${Number(row.accuracy).toFixed(1)}%</td>
         <td>${Number(row.incorrect_chars)}</td>
-      </tr>`).join("") : '<tr><td colspan="5">अभी कोई Result नहीं है।</td></tr>';
+        <td><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
+      </tr>`).join("") : '<tr><td colspan="6">अभी कोई Result नहीं है।</td></tr>';
   }
 
   async function loadLeaderboard() {
@@ -510,7 +511,7 @@
 
     const { data, error } = await query;
     if (error) {
-      $("leaderboard-body").innerHTML = `<tr><td colspan="6">${esc(error.message)}</td></tr>`;
+      $("leaderboard-body").innerHTML = `<tr><td colspan="7">${esc(error.message)}</td></tr>`;
       return;
     }
 
@@ -521,8 +522,9 @@
         <td>${esc(row.paragraphs?.title || "Typing Test")}</td>
         <td><b>${Number(row.net_wpm).toFixed(2)}</b></td>
         <td>${Number(row.accuracy).toFixed(1)}%</td>
+        <td><b>${Number(row.marks ?? 0).toFixed(2)} / 25</b></td>
         <td>${fmtDate(row.created_at)}</td>
-      </tr>`).join("") : '<tr><td colspan="6">अभी Ranking उपलब्ध नहीं है।</td></tr>';
+      </tr>`).join("") : '<tr><td colspan="7">अभी Ranking उपलब्ध नहीं है।</td></tr>';
   }
 
   async function loadAdminTests() {
