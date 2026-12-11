@@ -227,16 +227,7 @@
       return;
     }
 
-    // Reveal the modal first, then request fullscreen while still in the
-    // student's Start Test click gesture.
     const modal = $("typing-modal");
-    if (modal) modal.classList.remove("hidden");
-    if (modal && !document.fullscreenElement && modal.requestFullscreen) {
-      modal.requestFullscreen().catch(() => {
-        toast("Full Screen बटन दबाकर टेस्ट को Full Screen करें।");
-      });
-    }
-
     state.currentTest = paragraph;
     state.secondsLeft = Math.max(1, Number(paragraph.duration_minutes) || 10) * 60;
     state.startedAt = null;
@@ -270,14 +261,35 @@
       $("hindi-layout-info").classList.toggle("hidden", !isHindi(paragraph.language));
     }
 
-    setMessage("test-message", "टेस्ट शुरू करने के लिए टाइप करना शुरू करें। टाइपिंग शुरू होते ही Timer चलेगा।");
+    setMessage("test-message", "पहले Full Screen खुलेगा। पहला अक्षर टाइप करते ही Timer शुरू होगा।");
     if (exists("submit-test")) $("submit-test").disabled = true;
     if (exists("fullscreen-test")) $("fullscreen-test").textContent = "Full Screen";
 
     updateLiveStats();
     updateTimer();
-    if (modal) modal.classList.remove("hidden");
-    if (exists("typing-input")) $("typing-input").focus();
+
+    if (modal) {
+      modal.classList.remove("hidden");
+      modal.setAttribute("aria-hidden", "false");
+      // This function is called directly from the student's Start Test click.
+      // Fullscreen must be requested during this user gesture; browsers block
+      // automatic fullscreen requests from later keyboard/input events.
+      if (!document.fullscreenElement && typeof modal.requestFullscreen === "function") {
+        const fullscreenPromise = modal.requestFullscreen({ navigationUI: "hide" });
+        fullscreenPromise.then(() => {
+          if (exists("typing-input")) $("typing-input").focus();
+        }).catch(error => {
+          console.warn("Fullscreen request was rejected:", error);
+          toast("Browser ने Full Screen रोक दिया। Full Screen बटन दबाएं।");
+          if (exists("typing-input")) $("typing-input").focus();
+        });
+      } else if (document.fullscreenElement) {
+        if (exists("typing-input")) $("typing-input").focus();
+      } else {
+        toast("इस Browser में Full Screen API उपलब्ध नहीं है।");
+        if (exists("typing-input")) $("typing-input").focus();
+      }
+    }
   }
 
   function beginTimerOnFirstInput() {
@@ -782,9 +794,14 @@
   }
   if (exists("typing-input")) {
     $("typing-input").addEventListener("input", () => {
+      // Timer begins only after a character actually appears in the typing box.
       beginTimerOnFirstInput();
       updateLiveStats();
     });
+
+    // Do not allow pasting or dropping a ready-made paragraph into the test.
+    $("typing-input").addEventListener("paste", event => event.preventDefault());
+    $("typing-input").addEventListener("drop", event => event.preventDefault());
 
     // Backspace is enabled: one press deletes one character.
     // Ctrl+Backspace keeps the browser's standard delete-previous-word behavior.
